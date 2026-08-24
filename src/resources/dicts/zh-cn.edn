@@ -1770,8 +1770,12 @@
 
  :settings.sync-server/clear-success "已清除同步服务器 URL。将使用官方 Logseq Sync。"
  :settings.sync-server/reset "恢复默认值"
- :settings.sync-server/save-success "已保存同步服务器 URL。"
- :settings.sync-server/url "同步服务器 URL"
+  :settings.sync-server/save-success "已保存同步服务器 URL。"
+  :settings.sync-server/token "同步令牌"
+  :settings.sync-server/token-clear-success "已清除同步令牌。"
+  :settings.sync-server/token-desc "粘贴由你的自托管同步服务器签发的静态同步令牌（自签发的 JWT）。Logseq 将使用它进行身份验证以同步，无需外部登录。该令牌仅存储在本浏览器中。"
+  :settings.sync-server/token-save-success "已保存同步令牌。"
+  :settings.sync-server/url "同步服务器 URL"
  :settings.sync-server/url-desc "为自托管同步设置自定义 HTTPS 同步服务器 URL。你的 Logseq 身份验证令牌会发送到该服务器，因此只应使用可信的 URL。留空则使用官方 Logseq Sync。"
  :settings.sync-server/url-invalid-error "URL 必须以 https:// 或 http:// 开头"
 

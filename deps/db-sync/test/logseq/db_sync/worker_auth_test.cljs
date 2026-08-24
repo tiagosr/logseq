@@ -88,6 +88,46 @@
                           (is false (str error))
                           (done)))))))
 
+(deftest auth-claims-accepts-static-allowlisted-token-test
+  (async done
+         (let [token "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSIsImVtYWlsIjoidTEiLCJleHAiOjF9.signature"
+               request (js/Request. "http://localhost/graphs"
+                                   #js {:headers #js {"authorization" (str "Bearer " token)}})
+               env #js {"DB_SYNC_STATIC_TOKENS" (str "other-token, " token " ")}
+               verify-called? (atom false)]
+           (-> (p/with-redefs [authorization/verify-jwt
+                               (fn [_token _env]
+                                 (reset! verify-called? true)
+                                 (p/rejected (ex-info "should-not-be-called" {})))]
+                 (p/let [claims (auth/auth-claims request env)]
+                   (is (= "u1" (aget claims "sub")))
+                   (is (= "u1" (aget claims "email")))
+                   (is (false? @verify-called?))))
+               (p/then (fn [] (done)))
+               (p/catch (fn [error]
+                          (is false (str error))
+                          (done)))))))
+
+(deftest auth-claims-static-allowlist-requires-exact-match-test
+  (async done
+         (let [token "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signature"
+               request (js/Request. "http://localhost/graphs"
+                                   #js {:headers #js {"authorization" (str "Bearer " token)}})
+               env #js {"DB_SYNC_STATIC_TOKENS" "a-different-token"}
+               verify-called? (atom false)]
+           (-> (p/with-redefs [authorization/verify-jwt
+                               (fn [_token _env]
+                                 (reset! verify-called? true)
+                                 (p/rejected (ex-info "jwks" {})))]
+                 (auth/auth-claims request env))
+               (p/then (fn [_]
+                         (is false "expected rejection when token is not allowlisted")
+                         (done)))
+               (p/catch (fn [error]
+                          (is (= "jwks" (ex-message error)))
+                          (is (true? @verify-called?))
+                          (done)))))))
+
 (deftest auth-claims-expired-jwt-short-circuits-verification-test
   (async done
          (let [expired-token "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjEsInN1YiI6InUxIn0.signature"

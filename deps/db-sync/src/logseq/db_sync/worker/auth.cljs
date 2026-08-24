@@ -64,20 +64,38 @@
       (and (number? exp)
            (<= exp now-s)))))
 
+(defn- static-token-allowlist
+  [env]
+  (->> (string/split (or (aget env "DB_SYNC_STATIC_TOKENS") "") #",")
+       (map string/trim)
+       (remove string/blank?)
+       set))
+
+(defn- static-token-claims
+  "Return the decoded claims when `token` is on the operator-configured static
+   allowlist, otherwise nil. Static tokens are trusted verbatim (no signature
+   verification, no expiry check) so self-hosted deployments can mint their own
+   long-lived identity tokens without an external IdP."
+  [token env]
+  (when (contains? (static-token-allowlist env) token)
+    (unsafe-jwt-claims token)))
+
 (defn auth-claims [request env]
   (let [token (token-from-request request)]
     (if (string? token)
-      (if (expired-token? token)
-        (p/resolved nil)
-        (-> (authorization/verify-jwt token env)
-            (p/catch (fn [error]
-                       (cond
-                         (recoverable-auth-error? error)
-                         nil
+      (if-let [claims (static-token-claims token env)]
+        (p/resolved claims)
+        (if (expired-token? token)
+          (p/resolved nil)
+          (-> (authorization/verify-jwt token env)
+              (p/catch (fn [error]
+                         (cond
+                           (recoverable-auth-error? error)
+                           nil
 
-                         (allow-unverified-jwt-claims? env)
-                         (unsafe-jwt-claims token)
+                           (allow-unverified-jwt-claims? env)
+                           (unsafe-jwt-claims token)
 
-                         :else
-                         (p/rejected error))))))
+                           :else
+                           (p/rejected error)))))))
       (p/resolved nil))))

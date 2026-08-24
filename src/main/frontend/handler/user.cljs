@@ -85,9 +85,10 @@
    :sub))
 
 (defn logged-in? []
-  (let [token (state/get-auth-refresh-token)]
-    (when (string? token)
-      (not (string/blank? token)))))
+  (or (seq (config/get-custom-sync-token))
+      (let [token (state/get-auth-refresh-token)]
+        (when (string? token)
+          (not (string/blank? token))))))
 
 (defn- set-token-to-localstorage!
   ([id-token access-token]
@@ -192,8 +193,11 @@
 (defn <refresh-id-token&access-token
   "Refresh id-token and access-token"
   []
-  (go
-    (when-let [refresh-token (state/get-auth-refresh-token)]
+  (if (seq (config/get-custom-sync-token))
+    ;; A static sync token is long-lived and self-minted: never refresh it via an IdP.
+    (p/resolved nil)
+    (go
+     (when-let [refresh-token (state/get-auth-refresh-token)]
       (let [resp (<! (<refresh-tokens refresh-token))]
         (cond
           (and (<= 400 (:status resp))
@@ -224,13 +228,20 @@
 
           :else                         ; ok
           (when (and (:id_token (:body resp)) (:access_token (:body resp)))
-            (set-tokens! (:id_token (:body resp)) (:access_token (:body resp)))))))))
+            (set-tokens! (:id_token (:body resp)) (:access_token (:body resp))))))))))
 
 (defn restore-tokens-from-localstorage
   "Refresh id-token&access-token, pull latest repos, returns nil when tokens are not available."
   []
   (println "restore-tokens-from-localstorage")
-  (let [refresh-token (js/localStorage.getItem "refresh-token")
+  (if-let [static-token (config/get-custom-sync-token)]
+    (do
+      ;; A static sync token is a self-minted, long-lived identity token: use it as-is
+      ;; and never attempt an IdP refresh.
+      (set-tokens! static-token static-token static-token)
+      (state/pub-event! [:user/fetch-info-and-graphs])
+      nil)
+    (let [refresh-token (js/localStorage.getItem "refresh-token")
         id-token (js/localStorage.getItem "id-token")
         access-token (js/localStorage.getItem "access-token")
         refresh-token-present?
@@ -259,8 +270,24 @@
       (go
         (<! (<refresh-id-token&access-token))
         ;; If tokens were not restored from cache, this is the first chance to continue login flow.
-        (when (and (not restored-from-cache?) (user-uuid))
-          (state/pub-event! [:user/fetch-info-and-graphs]))))))
+         (when (and (not restored-from-cache?) (user-uuid))
+           (state/pub-event! [:user/fetch-info-and-graphs])))))))
+
+(defn apply-static-sync-token!
+  "Apply the configured static sync token as the active identity and start the
+   post-login flow. Used at runtime when the token is set in settings."
+  []
+  (when-let [token (config/get-custom-sync-token)]
+    (set-tokens! token token token)
+    (state/pub-event! [:user/fetch-info-and-graphs])))
+
+(defn clear-static-sync-token!
+  "Clear the configured static sync token and drop the active auth identity."
+  []
+  (config/set-custom-sync-token! nil)
+  (clear-tokens)
+  (state/clear-user-info!)
+  (state/set-state! :auth/current-login-user :logout))
 
 (defn login-callback
   [session]
@@ -325,27 +352,31 @@
 
 (defn <ensure-id&access-token
   []
-  (let [id-token (state/get-auth-id-token)]
-    (go
-      (when (or (nil? id-token)
-                (-> id-token parse-jwt almost-expired-or-expired?))
-        (debug/pprint (str "refresh tokens... " (tc/to-string (t/now))))
-        (<! (<refresh-id-token&access-token))
-        (when (or (nil? (state/get-auth-id-token))
-                  (-> (state/get-auth-id-token) parse-jwt expired?))
-          (ex-info "empty or expired token and refresh failed" {:anom :expired-token}))))))
+  (if (seq (config/get-custom-sync-token))
+    (p/resolved nil)
+    (let [id-token (state/get-auth-id-token)]
+      (go
+        (when (or (nil? id-token)
+                  (-> id-token parse-jwt almost-expired-or-expired?))
+          (debug/pprint (str "refresh tokens... " (tc/to-string (t/now))))
+          (<! (<refresh-id-token&access-token))
+          (when (or (nil? (state/get-auth-id-token))
+                    (-> (state/get-auth-id-token) parse-jwt expired?))
+            (ex-info "empty or expired token and refresh failed" {:anom :expired-token})))))))
 
 (defn <ensure-id&access-token!
   []
-  (let [id-token (state/get-auth-id-token)]
-    (if (or (nil? id-token)
-            (-> id-token parse-jwt almost-expired-or-expired?))
-      (p/let [_ (<refresh-id-token&access-token)]
-        (prn (str "refresh tokens... " (tc/to-string (t/now))))
-        (when (or (nil? (state/get-auth-id-token))
-                  (-> (state/get-auth-id-token) parse-jwt expired?))
-          (throw (ex-info "empty or expired token and refresh failed" {:type :expired-token}))))
-      (p/resolved nil))))
+  (if (seq (config/get-custom-sync-token))
+    (p/resolved nil)
+    (let [id-token (state/get-auth-id-token)]
+      (if (or (nil? id-token)
+              (-> id-token parse-jwt almost-expired-or-expired?))
+        (p/let [_ (<refresh-id-token&access-token)]
+          (prn (str "refresh tokens... " (tc/to-string (t/now))))
+          (when (or (nil? (state/get-auth-id-token))
+                    (-> (state/get-auth-id-token) parse-jwt expired?))
+            (throw (ex-info "empty or expired token and refresh failed" {:type :expired-token}))))
+        (p/resolved nil)))))
 
 (def-thread-api :thread-api/ensure-id&access-token
   []

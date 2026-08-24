@@ -102,8 +102,8 @@
 
 (defevent! :go/sync-server-settings [[_]]
   (shui/dialog-open!
-   (settings/sync-server-url-settings-container)
-   {:id :sync-server-panel :center? true :class "lg:max-w-2xl"}))
+    (settings/self-hosted-sync-settings-container)
+    {:id :sync-server-panel :center? true :class "lg:max-w-2xl"}))
 
 (defevent! :go/publish-server-settings [[_]]
   (shui/dialog-open!
@@ -501,25 +501,23 @@
   (state/set-state! [:ui/loading? :login] false)
   (async/go
     (let [result (async/<! (user-handler/<user-info user-handler/remoteapi))]
-      (cond
-        (instance? ExceptionInfo result)
-        nil
-        (map? result)
-        (do
-          (state/set-user-info! result)
-          (when-let [uid (user-handler/user-uuid)]
-            (sentry-event/set-user! uid)
-            (ensure-user-rsa-keys-if-possible!))
-          (let [status (if (user-handler/alpha-or-beta-user?) :welcome :unavailable)
-                fetch-graphs? (and (user-handler/logged-in?)
-                                   (or (= status :welcome)
-                                       (user-handler/rtc-group?)))]
-            (when fetch-graphs?
-              (async/<! (p->c (rtc-handler/<get-remote-graphs)))
-              (repo-handler/refresh-repos!)
-              (when-let [current-repo (state/get-current-repo)]
-                (when (some #(= current-repo (:url %)) (state/get-rtc-graphs))
-                  (rtc-flows/trigger-rtc-start current-repo))))))))))
+      ;; Cloud user info is best-effort: a self-hosted sync identity (static token)
+      ;; has no cloud account, so its failure must not block sync setup below.
+      (when (and (map? result) (not (instance? ExceptionInfo result)))
+        (state/set-user-info! result)
+        (when-let [uid (user-handler/user-uuid)]
+          (sentry-event/set-user! uid)))
+      (let [status (if (user-handler/alpha-or-beta-user?) :welcome :unavailable)
+            fetch-graphs? (and (user-handler/logged-in?)
+                               (or (= status :welcome)
+                                   (user-handler/rtc-group?)))]
+        (when fetch-graphs?
+          (ensure-user-rsa-keys-if-possible!)
+          (async/<! (p->c (rtc-handler/<get-remote-graphs)))
+          (repo-handler/refresh-repos!)
+          (when-let [current-repo (state/get-current-repo)]
+            (when (some #(= current-repo (:url %)) (state/get-rtc-graphs))
+              (rtc-flows/trigger-rtc-start current-repo))))))))
 
 (defevent! :dialog/show-block [[_ block option]]
   (shui/dialog-open!

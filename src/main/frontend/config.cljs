@@ -65,6 +65,25 @@
       (.removeItem js/localStorage "sync-server-url")
       (.setItem js/localStorage "sync-server-url" (string/trim url)))))
 
+(defn get-custom-sync-token
+  "Read the user-configured static sync token from localStorage.
+   Returns nil when not set or empty. A static token is a self-minted JWT accepted
+   verbatim by a self-hosted sync server (see DB_SYNC_STATIC_TOKENS), allowing
+   sync without an external IdP."
+  []
+  (when-not util/node-test?
+    (let [v (.getItem js/localStorage "sync-token")]
+      (when (and (string? v) (not (string/blank? v)))
+        (string/trim v)))))
+
+(defn set-custom-sync-token!
+  "Persist the static sync token to localStorage. Pass nil or empty string to clear."
+  [token]
+  (when-not util/node-test?
+    (if (or (nil? token) (string/blank? token))
+      (.removeItem js/localStorage "sync-token")
+      (.setItem js/localStorage "sync-token" (string/trim token)))))
+
 (defn valid-sync-server-url?
   "Return true when `url` looks like a valid HTTP(S) base URL."
   [url]

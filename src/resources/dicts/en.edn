@@ -1770,8 +1770,12 @@
 
  :settings.sync-server/clear-success "Sync server URL cleared. Using official Logseq Sync."
  :settings.sync-server/reset "Reset to default"
- :settings.sync-server/save-success "Sync server URL saved."
- :settings.sync-server/url "Sync Server URL"
+  :settings.sync-server/save-success "Sync server URL saved."
+  :settings.sync-server/token "Sync Token"
+  :settings.sync-server/token-clear-success "Sync token cleared."
+  :settings.sync-server/token-desc "Paste a static sync token (a self-minted JWT) issued by your self-hosted sync server. Logseq uses it to authenticate sync without an external login. The token is stored only in this browser."
+  :settings.sync-server/token-save-success "Sync token saved."
+  :settings.sync-server/url "Sync Server URL"
  :settings.sync-server/url-desc "Set a custom HTTPS sync server URL for self-hosted sync. Your Logseq authentication tokens will be sent to this server, so only use a trusted URL. Leave empty to use the official Logseq Sync."
  :settings.sync-server/url-invalid-error "URL must start with https:// or http://"
 

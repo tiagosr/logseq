@@ -679,12 +679,57 @@
                                  (p/then #(notification/show! (t :settings.sync-server/save-success) :success))
                                  (p/catch #(notification/show! (str "Failed to update worker: " %) :error))))))))}
         (t :ui/save))
-       (when (seq url)
+        (when (seq url)
+          (shui/button
+           {:size :sm
+            :variant :outline
+            :on-click (fn [] (reset-url!))}
+           (t :settings.sync-server/reset)))]]]))
+
+(hsx/defc sync-token-settings-container
+  []
+  (let [current-token (config/get-custom-sync-token)
+        [token set-token!] (hooks/use-state (or current-token ""))]
+    [:div.cp__settings-sync-token-cnt
+     [:h1.mb-2.text-2xl.font-bold (t :settings.sync-server/token)]
+     [:div.p-2
+      [:p.text-sm.opacity-70.mb-4 (t :settings.sync-server/token-desc)]
+      [:p
+       [:textarea.form-input.is-small
+        {:value token
+         :rows 3
+         :style {:width "100%"}
+         :on-change #(set-token! (util/evalue %))}]]
+      [:p.pt-2.flex.gap-2
+       (shui/button
+        {:size :sm
+         :on-click (fn []
+                     (let [trimmed (string/trim token)]
+                       (if (string/blank? trimmed)
+                         (do
+                           (user-handler/clear-static-sync-token!)
+                           (notification/show! (t :settings.sync-server/token-clear-success) :success))
+                         (do
+                           (config/set-custom-sync-token! trimmed)
+                           (user-handler/apply-static-sync-token!)
+                           (notification/show! (t :settings.sync-server/token-save-success) :success)))))}
+        (t :ui/save))
+       (when (seq token)
          (shui/button
           {:size :sm
            :variant :outline
-           :on-click (fn [] (reset-url!))}
+           :on-click (fn []
+                       (set-token! "")
+                       (user-handler/clear-static-sync-token!)
+                       (notification/show! (t :settings.sync-server/token-clear-success) :success))}
           (t :settings.sync-server/reset)))]]]))
+
+(hsx/defc self-hosted-sync-settings-container
+  []
+  [:div
+   [sync-server-url-settings-container]
+   [:hr.my-6]
+   [sync-token-settings-container]])
 
 (hsx/defc sync-server-url-button
   []
